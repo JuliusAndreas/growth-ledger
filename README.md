@@ -2,6 +2,8 @@
 
 A personal growth tracker. You log what you learn each month, grouped by the medium you learned it from (books, algorithm problems, work challenges, and so on). Each month is a fresh sheet built from the same set of mediums, and a finished month gets a score.
 
+A sheet runs from the 26th of one month to the 25th of the next and is named after the month it ends in, so **December 2026** covers Nov 26 – Dec 25.
+
 It runs in two places from the same frontend file:
 
 - **Self-hosted:** FastAPI + SQLite, packaged with Docker. This is what this repository deploys.
@@ -73,7 +75,7 @@ Import upserts every record by `id`. Records that exist only in the target stay 
 
 ## Features
 
-- **Monthly sheets:** one card per active medium. Each entry has a title, notes, an optional link, a date and a depth from 1 to 5 (Encountered, Understood, Applied, Shipped, Mastered/taught). Notes start collapsed.
+- **Monthly sheets:** each sheet covers the 26th to the 25th (`SHEET_START_DAY` in `artifact/index.html`). One card per active medium. Each entry has a title, notes, an optional link, a date and a depth from 1 to 5 (Encountered, Understood, Applied, Shipped, Mastered/taught). Notes start collapsed.
 - **Month score:** when a month ends, the app stores a score (0 to 100) and a snapshot of that month's mediums. Scoring is a placeholder for now: `computeMonthScore()` in `artifact/index.html` returns a random number.
 - **Admin panel** (admin role only): add, edit, reorder, archive and restore mediums. Each medium has a weight that is stored for the future scoring formula.
 - **Export and import:** Markdown export for reading, and a JSON export/import holding all the data.
@@ -117,6 +119,8 @@ Interactive docs: `/api/docs`.
 | `months` | `id` (YYYY-MM), `score`, `mediums` (JSON snapshot), `finalized_at` |
 
 The API and the JSON export use camelCase names (`mediumId`, `createdAt`, `order`, `finalizedAt`).
+
+An entry's `month` is its calendar month (`date[:7]`). The sheet it appears on is worked out from its `date`, so an entry dated 2026-11-28 has `month` `2026-11` but shows on the December 2026 sheet. `months` documents are keyed by sheet (`2026-12` = Nov 26 – Dec 25).
 
 ## JSON export format (version 1)
 

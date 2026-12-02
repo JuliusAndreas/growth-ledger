@@ -83,6 +83,8 @@ nav.actions .who { font-size: 0.85rem; color: var(--muted); }
 .monthbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
 .monthnav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .monthnav h2 { font-size: 1.4rem; min-width: 11ch; text-align: center; }
+.sheet-title { display: flex; flex-direction: column; align-items: center; }
+.sheet-title .range { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
 .stats { display: flex; gap: 28px; flex-wrap: wrap; }
 .stat { display: flex; flex-direction: column; gap: 2px; }
 .stat .v { font-family: var(--font-mono); font-size: 1.35rem; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -204,6 +206,10 @@ const DEPTHS = [
   { v: 5, name: "Mastered / taught" },
 ];
 const EXPORT_FORMAT = { app: "growth-ledger", version: 1 };
+/* A sheet runs from the 26th of one month to the 25th of the next and is named
+   after the month it ends in: sheet "2026-12" covers Nov 26 – Dec 25.
+   Entries are placed on a sheet by their date; their stored `month` stays the calendar month. */
+const SHEET_START_DAY = 26;
 
 /* ---------- State ---------- */
 const S = {
@@ -223,11 +229,17 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function pad(n) { return String(n).padStart(2, "0"); }
 function todayKey() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
-function thisMonth() { return todayKey().slice(0, 7); }
+function sheetOf(date) { return Number(date.slice(8, 10)) >= SHEET_START_DAY ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7); }
+function thisMonth() { return sheetOf(todayKey()); }
 function shiftMonth(key, delta) { const [y, m] = key.split("-").map(Number); const d = new Date(y, m - 1 + delta, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
 function monthLabel(key, short) { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-US", short ? { month: "short", year: "2-digit" } : { month: "long", year: "numeric" }); }
-function lastDayOf(key) { const [y, m] = key.split("-").map(Number); return `${key}-${pad(new Date(y, m, 0).getDate())}`; }
-function daysLeftInMonth() { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate(); }
+function sheetStart(key) { return `${shiftMonth(key, -1)}-${SHEET_START_DAY}`; }
+function sheetEnd(key) { return `${key}-${pad(SHEET_START_DAY - 1)}`; }
+function sheetRange(key) {
+  const f = (d) => new Date(`${d}T00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${f(sheetStart(key))} – ${f(sheetEnd(key))}`;
+}
+function daysLeftInSheet() { return Math.round((Date.parse(sheetEnd(thisMonth())) - Date.parse(todayKey())) / 864e5); }
 function isSafeUrl(u) { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:"; } catch { return false; } }
 function store(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} }
 function load(k) { try { return sessionStorage.getItem(k); } catch { return null; } }
@@ -254,7 +266,7 @@ const isAdmin = () => S.user?.role === "admin";
 
 const hasDetails = (e) => !!(e.notes || (e.link && isSafeUrl(e.link)));
 const activeMediums = () => S.mediums.filter((m) => !m.archived).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-const entriesIn = (key) => S.entries.filter((e) => e.month === key);
+const entriesIn = (key) => S.entries.filter((e) => sheetOf(e.date) === key);
 
 /* ---------- Auth ---------- */
 async function signIn(username, password) {
@@ -309,13 +321,13 @@ function subscribe() {
   }, fail);
 }
 
-/* A month gets its score once it is over: the score and the medium list at
+/* A sheet gets its score once it is over: the score and the medium list at
    that moment are stored, so later changes to mediums don't rewrite history. */
 async function finalizePastMonths() {
   if (S.finalizeDone || !S.db) return;
   S.finalizeDone = true;
   const current = thisMonth();
-  const keys = [...new Set(S.entries.map((e) => e.month))].filter((k) => k < current && !S.months[k]).sort();
+  const keys = [...new Set(S.entries.map((e) => sheetOf(e.date)))].filter((k) => k < current && !S.months[k]).sort();
   for (const k of keys) {
     const snapshot = S.mediums.map((m) => ({ id: m.id, name: m.name, weight: m.weight ?? 1, archived: !!m.archived }));
     const score = computeMonthScore(k, entriesIn(k), snapshot);
@@ -367,7 +379,7 @@ function statsView(key, list) {
   const fin = S.months[key];
   let scoreHtml;
   if (fin) scoreHtml = `<span class="v score">${fin.score}<span class="muted" style="font-size:.8rem">/100</span></span>`;
-  else if (key === cur) scoreHtml = `<span class="v">—</span><span class="pill open">scored in ${daysLeftInMonth() + 1}d</span>`;
+  else if (key === cur) scoreHtml = `<span class="v">—</span><span class="pill open">scored in ${daysLeftInSheet() + 1}d</span>`;
   else if (key > cur) scoreHtml = `<span class="v">—</span>`;
   else scoreHtml = `<span class="v">—</span><span class="pill">no entries</span>`;
   return `<div class="stats">
@@ -388,7 +400,7 @@ function sheetView() {
   return `<section class="monthbar" aria-label="Month">
       <div class="monthnav">
         <button id="prev-month" aria-label="Previous month">←</button>
-        <h2>${esc(monthLabel(key))}</h2>
+        <div class="sheet-title"><h2>${esc(monthLabel(key))}</h2><span class="range">${esc(sheetRange(key))}</span></div>
         <button id="next-month" aria-label="Next month" ${isCurrent ? "disabled" : ""}>→</button>
         ${isCurrent ? "" : `<button class="ghost" id="to-current">Back to this month</button>`}
         <button id="view-only">Generate view-only sheet</button>
@@ -405,7 +417,7 @@ function historyView() {
   return `<nav class="history" aria-label="Recent months">${keys.map((k) => {
     const f = S.months[k];
     const s = f ? `${f.score}` : k === cur ? "open" : "—";
-    return `<button class="hist" data-month="${k}" aria-current="${k === S.month}"><span class="m">${esc(monthLabel(k, true))}</span><span class="s">${esc(s)}</span></button>`;
+    return `<button class="hist" data-month="${k}" aria-current="${k === S.month}" title="${esc(sheetRange(k))}"><span class="m">${esc(monthLabel(k, true))}</span><span class="s">${esc(s)}</span></button>`;
   }).join("")}</nav>`;
 }
 
@@ -568,7 +580,7 @@ function armedDelete(btn, action) {
 function openEntryModal(entry) {
   const editing = !!entry?.id;
   const e = entry || {};
-  const defDate = S.month === thisMonth() ? todayKey() : lastDayOf(S.month);
+  const defDate = S.month === thisMonth() ? todayKey() : sheetEnd(S.month);
   const opts = activeMediums().concat(S.mediums.filter((m) => m.archived && m.id === e.mediumId))
     .map((m) => `<option value="${esc(m.id)}" ${m.id === e.mediumId ? "selected" : ""}>${esc(m.name)}</option>`).join("");
   const depth = e.depth || 2;
@@ -611,7 +623,7 @@ function openEntryModal(entry) {
         if (editing) await S.db.collection("entries").doc(e.id).update(body);
         else await S.db.collection("entries").doc().set({ ...body, createdAt: body.updatedAt });
         closeModal(); toast(editing ? "Saved" : "Entry added");
-        if (body.month !== S.month) { S.month = body.month; render(); }
+        if (sheetOf(date) !== S.month) { S.month = sheetOf(date); render(); }
       } catch (err) { $("#f-err").textContent = dbErrorText(err); $("#f-save").disabled = false; }
     });
   });
@@ -656,12 +668,12 @@ function buildJson() {
 
 function buildMarkdown() {
   const out = [`# Growth Ledger`, ``, `Exported ${new Date().toISOString()}`, ``];
-  const keys = [...new Set([thisMonth(), ...S.entries.map((e) => e.month)])].sort().reverse();
+  const keys = [...new Set([thisMonth(), ...S.entries.map((e) => sheetOf(e.date))])].sort().reverse();
   const byId = Object.fromEntries(S.mediums.map((m) => [m.id, m]));
   for (const k of keys) {
     const list = entriesIn(k);
     const f = S.months[k];
-    out.push(`## ${monthLabel(k)}`, ``, `- Score: ${f ? `${f.score}/100` : k === thisMonth() ? "open (scored at month end)" : "not scored"}`, `- Entries: ${list.length}`, ``);
+    out.push(`## ${monthLabel(k)} (${sheetRange(k)})`, ``, `- Score: ${f ? `${f.score}/100` : k === thisMonth() ? "open (scored at month end)" : "not scored"}`, `- Entries: ${list.length}`, ``);
     const ids = [...activeMediums().map((m) => m.id), ...new Set(list.map((e) => e.mediumId))].filter((v, i, a) => a.indexOf(v) === i);
     for (const id of ids) {
       const items = list.filter((e) => e.mediumId === id).sort((a, b) => a.date.localeCompare(b.date));
@@ -703,7 +715,7 @@ ${fonts ? `<link rel="stylesheet" href="${esc(fonts)}">` : ""}
     <span class="muted" style="font-size:.85rem">Generated ${esc(new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }))}</span>
   </header>
   <section class="monthbar" aria-label="Month">
-    <div class="monthnav"><h2 style="text-align:left">${esc(monthLabel(key))}</h2></div>
+    <div class="monthnav"><div class="sheet-title" style="align-items:flex-start"><h2 style="text-align:left">${esc(monthLabel(key))}</h2><span class="range">${esc(sheetRange(key))}</span></div></div>
     ${statsView(key, list)}
   </section>
   <section class="grid" aria-label="Growth mediums">${cards}</section>
