@@ -9,10 +9,13 @@ It runs in two places from the same frontend file:
 - **Self-hosted:** FastAPI + SQLite, packaged with Docker. This is what this repository deploys.
 - **claude.ai artifact:** https://claude.ai/artifact/6YiHZK2PCiX44vszhuvzUF (private). Data lives in claude.ai's storage.
 
+A second, blank page is reserved for a later feature: `artifact/blank.html`, published at https://claude.ai/artifact/LqYWcP8K7H8h2t54xSMhrt (private). The self-hosted server doesn't serve it yet.
+
 ## Repository layout
 
 ```
 artifact/index.html      The whole frontend (HTML, CSS, JS in one file)
+artifact/blank.html      Placeholder page with its own fixed link, content to come
 backend/app/main.py      FastAPI app: REST API, sign-in, serves the frontend
 backend/app/db.py        SQLite schema, default mediums, queries
 backend/app/models.py    Validation for mediums, entries, months
@@ -137,7 +140,7 @@ An entry's `month` is its calendar month (`date[:7]`). The sheet it appears on i
 
 ## Updating the claude.ai artifact
 
-Edit `artifact/index.html`, then republish it to the same artifact URL (from Claude Code: publish this file with `url` set to the artifact link). Publishing without the URL creates a new artifact.
+Edit `artifact/index.html` (or `artifact/blank.html`), then republish it to its artifact URL (from Claude Code: publish this file with `url` set to the artifact link). Publishing without the URL creates a new artifact.
 
 To change the artifact's password, generate a new salt and hash and replace them in `USERS`:
 
