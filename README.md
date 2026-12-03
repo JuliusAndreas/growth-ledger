@@ -82,7 +82,7 @@ Import upserts every record by `id`. Records that exist only in the target stay 
 - **Month score:** when a month ends, the app stores a score (0 to 100) and a snapshot of that month's mediums. Scoring is a placeholder for now: `computeMonthScore()` in `artifact/index.html` returns a random number.
 - **Admin panel** (admin role only): add, edit, reorder, archive and restore mediums. Each medium has a weight that is stored for the future scoring formula.
 - **Export and import:** Markdown export for reading, and a JSON export/import holding all the data.
-- **Last month's sheet:** a separate read-only page with the last sheet, updated every month on the 24th. See below.
+- **Last month's sheet:** a separate read-only page with the last sheet, updated every month on the 24th. You can also publish any sheet to it with **Publish to view-only page** (claude.ai only). See below.
 
 ## How the frontend runs in two places
 
@@ -156,7 +156,8 @@ Never commit a plain-text password.
 https://claude.ai/artifact/LqYWcP8K7H8h2t54xSMhrt shows the last sheet read-only: the same cards and stats as the app, with no edit controls and no scripts. Notes are collapsible.
 
 - **Which sheet:** on the 24th of each month it switches to the sheet that ends on the 25th. From Nov 24 to Dec 23 it shows November (Oct 26 – Nov 25). Entries logged on the 25th, after the switch, aren't included. The day is `PUBLISH_DAY` in `scripts/render-sheet.mjs`.
-- **How it's updated:** a Claude Code cloud scheduled task runs on the 24th. It reads the artifact's database with the ArtifactData tool, runs `node scripts/render-sheet.mjs gl-dump > last-sheet.html` and publishes the result to the page's URL.
+- **How it's updated:** a Claude Code cloud scheduled task runs on the 24th. It reads the artifact's database (`mediums`, `entries`, `months`, `publish`) with the ArtifactData tool, runs `node scripts/render-sheet.mjs gl-dump > last-sheet.html` and publishes the result to the page's URL.
+- **Publishing any sheet by hand:** on claude.ai, each sheet's month bar has **Publish to view-only page**. It saves `{sheet, requestedAt}` as `publish/request` in the app's data and opens the scheduled task's page in a new tab. Click **Run now** there and the page shows that sheet about a minute later. A request is used if it is less than 12 hours old (`REQUEST_TTL_HOURS`); after that the task goes back to the monthly rule. A page can't publish another page itself, which is why the task does the publishing. The self-hosted app hides the button.
 - **Same look as the app:** the script loads the `sheet-render` script and the `app-style` stylesheet from `artifact/index.html` and uses them to draw the page.
 
 Run it by hand with a JSON export or a database dump:

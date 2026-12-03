@@ -63,6 +63,7 @@ button.danger.armed { background: var(--danger); color: var(--surface); border-c
 button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; }
 button.ghost:hover:not(:disabled) { color: var(--fg); }
 a { color: var(--accent); }
+a.btn { display: inline-block; text-decoration: none; }
 input, textarea, select {
   font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
   padding: 8px 10px; width: 100%;
@@ -286,6 +287,10 @@ function computeMonthScore(/* monthKey, entries, mediums */) {
 }
 
 const EXPORT_FORMAT = { app: "growth-ledger", version: 1 };
+/* The "Last Month's Sheet" page is republished by a cloud scheduled task, since a page
+   can't publish another page. The publish button saves which sheet to show in
+   publish/request and opens the task, where Run now picks the request up. */
+const PUBLISH_TASK_URL = "https://claude.ai/code/routines/trig_01WdK3xJCTqbDNGEXhDN1SCX";
 const { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl } = SheetRender;
 
 /* ---------- State ---------- */
@@ -446,6 +451,7 @@ function sheetView() {
         <div class="sheet-title"><h2>${esc(monthLabel(key))}</h2><span class="range">${esc(sheetRange(key))}</span></div>
         <button id="next-month" aria-label="Next month" ${isCurrent ? "disabled" : ""}>→</button>
         ${isCurrent ? "" : `<button class="ghost" id="to-current">Back to this month</button>`}
+        ${HOSTED ? `<a class="btn" id="publish-sheet" href="${PUBLISH_TASK_URL}" target="_blank" rel="noopener noreferrer">Publish to view-only page</a>` : ""}
       </div>
       ${statsView(key, list)}
     </section>
@@ -539,6 +545,11 @@ function bindMain() {
   app.querySelector("#prev-month")?.addEventListener("click", () => goMonth(shiftMonth(S.month, -1)));
   app.querySelector("#next-month")?.addEventListener("click", () => goMonth(shiftMonth(S.month, 1)));
   app.querySelector("#to-current")?.addEventListener("click", () => goMonth(thisMonth()));
+  app.querySelector("#publish-sheet")?.addEventListener("click", () => {
+    const sheet = S.month; // the link still opens the task page; this only records the request
+    S.db.collection("publish").doc("request").set({ sheet, requestedAt: new Date().toISOString() })
+      .then(() => toast(`Saved. Click Run now on the task page to publish ${monthLabel(sheet)}.`), (e) => toast(dbErrorText(e)));
+  });
   app.querySelectorAll("[data-month]").forEach((b) => b.onclick = () => goMonth(b.dataset.month));
   app.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => openEntryModal({ mediumId: b.dataset.add }));
   app.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openEntryModal(S.entries.find((e) => e.id === b.dataset.edit)));
