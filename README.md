@@ -79,6 +79,7 @@ Import upserts every record by `id`. Records that exist only in the target stay 
 ## Features
 
 - **Monthly sheets:** each sheet covers the 26th to the 25th (`SHEET_START_DAY` in `artifact/index.html`). One card per active medium. Each entry has a title, notes, an optional link, a date and a depth from 1 to 5 (Encountered, Understood, Applied, Shipped, Mastered/taught). Notes start collapsed.
+- **Past sheets are inactive:** only the current sheet takes new or changed entries, and an entry's date must fall in it. A past sheet shows its entries read-only with a red **Enable entries** button. That button opens the sheet until you switch to another month. The rule is enforced in the browser only. The API still accepts any date.
 - **Month score:** when a month ends, the app stores a score (0 to 100) and a snapshot of that month's mediums. Scoring is a placeholder for now: `computeMonthScore()` in `artifact/index.html` returns a random number.
 - **Admin panel** (admin role only): add, edit, reorder, archive and restore mediums. Each medium has a weight that is stored for the future scoring formula.
 - **Export and import:** Markdown export for reading, and a JSON export/import holding all the data.

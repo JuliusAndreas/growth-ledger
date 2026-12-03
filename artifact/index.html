@@ -60,6 +60,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 button.danger { color: var(--danger); }
 button.danger.armed { background: var(--danger); color: var(--surface); border-color: var(--danger); }
+button.unlock { background: var(--danger); color: var(--surface); border-color: var(--danger); }
+.unlocked-note { color: var(--danger); font-size: 0.85rem; font-weight: 500; }
 button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; }
 button.ghost:hover:not(:disabled) { color: var(--fg); }
 a { color: var(--accent); }
@@ -301,6 +303,7 @@ const S = {
   mediums: [], entries: [], months: {},
   got: { mediums: false, entries: false, months: false },
   view: "sheet", month: thisMonth(),
+  unlocked: null, // a past sheet opened for entries with the red button, until the month changes
   finalizeDone: false,
   expanded: new Set(), // entry ids whose notes are open; collapsed by default
   fallbackExport: null,
@@ -335,7 +338,9 @@ const activeMediums = () => SheetRender.activeOf(S.mediums);
 const entriesIn = (key) => SheetRender.entriesOf(S.entries, key);
 const sheetMediums = (list) => SheetRender.sheetMediums(S.mediums, list);
 const statsView = (key, list) => SheetRender.statsView(key, list, S.months, activeMediums().length);
-const mediumCard = (m, list) => SheetRender.mediumCard(m, list, { expanded: S.expanded });
+const mediumCard = (m, list) => SheetRender.mediumCard(m, list, { expanded: S.expanded, readOnly: !isOpen(S.month) });
+// Past sheets are inactive (no new or changed entries) unless unlocked; the current sheet is always open.
+const isOpen = (key) => key === thisMonth() || key === S.unlocked;
 
 /* ---------- Auth ---------- */
 async function signIn(username, password) {
@@ -438,7 +443,7 @@ function bodyView() {
 
 
 function sheetView() {
-  const key = S.month, isCurrent = key === thisMonth();
+  const key = S.month, isCurrent = key === thisMonth(), open = isOpen(key);
   const list = entriesIn(key);
   const shown = sheetMediums(list);
 
@@ -451,6 +456,8 @@ function sheetView() {
         <div class="sheet-title"><h2>${esc(monthLabel(key))}</h2><span class="range">${esc(sheetRange(key))}</span></div>
         <button id="next-month" aria-label="Next month" ${isCurrent ? "disabled" : ""}>→</button>
         ${isCurrent ? "" : `<button class="ghost" id="to-current">Back to this month</button>`}
+        ${isCurrent ? "" : open ? `<span class="unlocked-note">Open for entries until you switch months</span>`
+          : `<button class="unlock" id="unlock-month">Enable entries</button>`}
         ${HOSTED ? `<a class="btn" id="publish-sheet" href="${PUBLISH_TASK_URL}" target="_blank" rel="noopener noreferrer">Publish to view-only page</a>` : ""}
       </div>
       ${statsView(key, list)}
@@ -533,7 +540,9 @@ function bindLogin() {
 }
 
 function goMonth(key) {
-  S.month = key > thisMonth() ? thisMonth() : key;
+  key = key > thisMonth() ? thisMonth() : key;
+  if (key !== S.month) S.unlocked = null;
+  S.month = key;
   render();
 }
 
@@ -545,6 +554,7 @@ function bindMain() {
   app.querySelector("#prev-month")?.addEventListener("click", () => goMonth(shiftMonth(S.month, -1)));
   app.querySelector("#next-month")?.addEventListener("click", () => goMonth(shiftMonth(S.month, 1)));
   app.querySelector("#to-current")?.addEventListener("click", () => goMonth(thisMonth()));
+  app.querySelector("#unlock-month")?.addEventListener("click", () => { S.unlocked = S.month; render(); });
   app.querySelector("#publish-sheet")?.addEventListener("click", () => {
     const sheet = S.month; // the link still opens the task page; this only records the request
     S.db.collection("publish").doc("request").set({ sheet, requestedAt: new Date().toISOString() })
@@ -642,6 +652,7 @@ function openEntryModal(entry) {
       ev.preventDefault();
       const date = $("#f-date").value, link = $("#f-link").value.trim();
       if (link && !isSafeUrl(link)) { $("#f-err").textContent = "Links must start with http:// or https://"; return; }
+      if (!isOpen(sheetOf(date))) { $("#f-err").textContent = `That date is in the ${monthLabel(sheetOf(date))} sheet, which is inactive. Open it with its red button first.`; return; }
       const body = {
         mediumId: $("#f-medium").value, date, month: date.slice(0, 7),
         title: $("#f-title").value.trim(), notes: $("#f-notes").value.trim(), link,
@@ -653,7 +664,7 @@ function openEntryModal(entry) {
         if (editing) await S.db.collection("entries").doc(e.id).update(body);
         else await S.db.collection("entries").doc().set({ ...body, createdAt: body.updatedAt });
         closeModal(); toast(editing ? "Saved" : "Entry added");
-        if (sheetOf(date) !== S.month) { S.month = sheetOf(date); render(); }
+        if (sheetOf(date) !== S.month) goMonth(sheetOf(date));
       } catch (err) { $("#f-err").textContent = dbErrorText(err); $("#f-save").disabled = false; }
     });
   });
