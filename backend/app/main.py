@@ -32,7 +32,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     db.init(settings.database_path)
 
-    app = FastAPI(title="Growth Ledger", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+    app = FastAPI(title="Altar of the old gods", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.add_middleware(
         SessionMiddleware,
         secret_key=settings.secret_key,

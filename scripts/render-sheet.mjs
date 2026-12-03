@@ -66,7 +66,7 @@ ${fonts ? `<link rel="stylesheet" href="${R.esc(fonts)}">` : ""}
 <style>${css}</style>
 <div class="wrap">
   <header class="top">
-    <div class="brand"><h1>Growth Ledger</h1><span class="mark">view only</span></div>
+    <div class="brand"><h1>Altar of the old gods</h1><span class="mark">view only</span></div>
     <span class="muted" style="font-size:.85rem">Updated ${R.esc(updated)}</span>
   </header>
   <section class="monthbar" aria-label="Month">

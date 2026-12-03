@@ -417,7 +417,7 @@ function render() {
 
 function headerView() {
   return `<header class="top">
-    <div class="brand"><h1>Growth Ledger</h1><span class="mark">v1</span></div>
+    <div class="brand"><h1>Altar of the old gods</h1><span class="mark">v1</span></div>
     <nav class="actions" aria-label="Main">
       <button class="tab" id="nav-sheet" ${S.view === "sheet" ? 'aria-current="page"' : ""}>Monthly sheet</button>
       ${isAdmin() ? `<button class="tab" id="nav-admin" ${S.view === "admin" ? 'aria-current="page"' : ""}>Admin</button>` : ""}
@@ -428,7 +428,7 @@ function headerView() {
 }
 
 function bodyView() {
-  if (S.dbStatus === "absent") return `<div class="notice warn"><h3>Storage isn't available here</h3><p class="muted">Open Growth Ledger in claude.ai while signed in to the account that owns it.</p></div>`;
+  if (S.dbStatus === "absent") return `<div class="notice warn"><h3>Storage isn't available here</h3><p class="muted">Open Altar of the old gods in claude.ai while signed in to the account that owns it.</p></div>`;
   if (S.dbStatus === "error") return `<div class="notice warn"><h3>Lost the connection to your data</h3><p class="muted">Reload the page to reconnect.</p></div>`;
   const slowNote = S.dbStatus === "slow" ? `<div class="notice warn">Can't reach your data yet. What you see may be out of date.</div>` : "";
   if (S.dbStatus === "connecting" && !S.seen) return `<div class="notice muted">Loading your sheets…</div>`;
@@ -497,7 +497,7 @@ function adminView() {
       </table></div>
     </section>
     <section class="panel">
-      <div><h2>Export and import</h2><p class="muted" style="margin:4px 0 0">The JSON file holds everything (mediums, entries, month scores) and can be imported into another copy of Growth Ledger. The Markdown file is for reading.</p></div>
+      <div><h2>Export and import</h2><p class="muted" style="margin:4px 0 0">The JSON file holds everything (mediums, entries, month scores) and can be imported into another copy of Altar of the old gods. The Markdown file is for reading.</p></div>
       <div class="export-row">
         <button id="export-md">Export Markdown</button>
         <button id="export-json">Export JSON</button>
@@ -513,7 +513,7 @@ function adminView() {
 
 function loginView() {
   return `<form class="login" id="login-form" autocomplete="on">
-    <div><h1>Growth Ledger</h1><p style="margin-top:6px">Sign in to your monthly growth sheets.</p></div>
+    <div><h1>Altar of the old gods</h1><p style="margin-top:6px">Sign in to your monthly growth sheets.</p></div>
     <label class="field"><span>Username</span><input id="login-user" name="username" autocomplete="username" required></label>
     <label class="field"><span>Password</span><input id="login-pass" name="password" type="password" autocomplete="current-password" required></label>
     <div class="err" id="login-err" role="alert"></div>
@@ -697,7 +697,7 @@ function buildJson() {
 }
 
 function buildMarkdown() {
-  const out = [`# Growth Ledger`, ``, `Exported ${new Date().toISOString()}`, ``];
+  const out = [`# Altar of the old gods`, ``, `Exported ${new Date().toISOString()}`, ``];
   const keys = [...new Set([thisMonth(), ...S.entries.map((e) => sheetOf(e.date))])].sort().reverse();
   const byId = Object.fromEntries(S.mediums.map((m) => [m.id, m]));
   for (const k of keys) {
@@ -739,7 +739,7 @@ async function saveFile(filename, text) {
 async function startImport(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { toast("That file isn't valid JSON."); return; }
-  if (data?.app !== EXPORT_FORMAT.app || !Array.isArray(data.mediums) || !Array.isArray(data.entries)) { toast("That file isn't a Growth Ledger export."); return; }
+  if (data?.app !== EXPORT_FORMAT.app || !Array.isArray(data.mediums) || !Array.isArray(data.entries)) { toast("That file isn't an Altar of the old gods export."); return; }
   const months = Array.isArray(data.months) ? data.months : [];
   showModal(`<h2>Import ${esc(file.name)}</h2>
     <p class="muted" style="margin:0">Adds or overwrites ${data.mediums.length} mediums, ${data.entries.length} entries and ${months.length} month scores, matched by id. Records that are only in this app stay as they are.</p>
