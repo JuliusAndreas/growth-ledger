@@ -168,8 +168,6 @@ tr.archived td:not(:last-child) { color: var(--muted); }
 .entry details .when-open, .entry details[open] .when-closed { display: none; }
 .entry details[open] .when-open { display: inline; }
 .entry details[open] { display: flex; flex-direction: column; gap: 3px; }
-.modal.wide { max-width: 1100px; }
-.preview { width: 100%; height: 70vh; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 0.9rem; z-index: 30; max-width: calc(100% - 32px); }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: rise .18s ease-out; } @keyframes rise { from { transform: translate(-50%, 8px); opacity: 0; } } }
@@ -178,6 +176,94 @@ tr.archived td:not(:last-child) { color: var(--muted); }
 <div class="wrap" id="app"></div>
 <div id="modal-root"></div>
 <div id="toast-root"></div>
+
+<script id="sheet-render">
+/* Sheet rendering shared by this page and scripts/render-sheet.mjs, the monthly
+   job that publishes the last sheet as a view-only page. No DOM or app state in here. */
+var SheetRender = (() => {
+"use strict";
+const DEPTHS = [
+  { v: 1, name: "Encountered" },
+  { v: 2, name: "Understood" },
+  { v: 3, name: "Applied" },
+  { v: 4, name: "Shipped" },
+  { v: 5, name: "Mastered / taught" },
+];
+/* A sheet runs from the 26th of one month to the 25th of the next and is named
+   after the month it ends in: sheet "2026-12" covers Nov 26 – Dec 25.
+   Entries are placed on a sheet by their date; their stored `month` stays the calendar month. */
+const SHEET_START_DAY = 26;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function pad(n) { return String(n).padStart(2, "0"); }
+function todayKey() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function sheetOf(date) { return Number(date.slice(8, 10)) >= SHEET_START_DAY ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7); }
+function thisMonth() { return sheetOf(todayKey()); }
+function shiftMonth(key, delta) { const [y, m] = key.split("-").map(Number); const d = new Date(y, m - 1 + delta, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
+function monthLabel(key, short) { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-US", short ? { month: "short", year: "2-digit" } : { month: "long", year: "numeric" }); }
+function sheetStart(key) { return `${shiftMonth(key, -1)}-${SHEET_START_DAY}`; }
+function sheetEnd(key) { return `${key}-${pad(SHEET_START_DAY - 1)}`; }
+function sheetRange(key) {
+  const f = (d) => new Date(`${d}T00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${f(sheetStart(key))} – ${f(sheetEnd(key))}`;
+}
+function daysLeftInSheet() { return Math.round((Date.parse(sheetEnd(thisMonth())) - Date.parse(todayKey())) / 864e5); }
+function isSafeUrl(u) { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:"; } catch { return false; } }
+const hasDetails = (e) => !!(e.notes || (e.link && isSafeUrl(e.link)));
+const activeOf = (mediums) => mediums.filter((m) => !m.archived).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+const entriesOf = (entries, key) => entries.filter((e) => sheetOf(e.date) === key);
+
+// Active mediums, plus archived ones that still have entries in this month.
+function sheetMediums(mediums, list) {
+  const shown = activeOf(mediums).slice();
+  for (const m of mediums.filter((m) => m.archived)) if (list.some((e) => e.mediumId === m.id)) shown.push(m);
+  return shown;
+}
+
+function statsView(key, list, months, activeCount) {
+  const cur = thisMonth();
+  const touched = new Set(list.map((e) => e.mediumId)).size;
+  const fin = months[key];
+  let scoreHtml;
+  if (fin) scoreHtml = `<span class="v score">${fin.score}<span class="muted" style="font-size:.8rem">/100</span></span>`;
+  else if (key === cur) scoreHtml = `<span class="v">—</span><span class="pill open">scored in ${daysLeftInSheet() + 1}d</span>`;
+  else if (key > cur) scoreHtml = `<span class="v">—</span>`;
+  else scoreHtml = `<span class="v">—</span><span class="pill">no entries</span>`;
+  return `<div class="stats">
+        <div class="stat"><span class="label">Entries</span><span class="v">${list.length}</span></div>
+        <div class="stat"><span class="label">Mediums touched</span><span class="v">${touched}<span class="muted" style="font-size:.8rem">/${activeCount}</span></span></div>
+        <div class="stat"><span class="label">Month score</span><div style="display:flex;gap:8px;align-items:center">${scoreHtml}</div></div>
+      </div>`;
+}
+
+function mediumCard(m, list, { readOnly = false, expanded = new Set() } = {}) {
+  list = list.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || "").localeCompare(a.createdAt || ""));
+  const items = list.map((e) => `<li class="entry">
+      <div class="row"><span class="title">${esc(e.title)}</span>${readOnly ? "" : `<button class="ghost" data-edit="${esc(e.id)}" aria-label="Edit ${esc(e.title)}">Edit</button>`}</div>
+      <div class="meta"><span class="mono">${esc(e.date)}</span>
+        <span class="depth" title="Depth ${e.depth}/5: ${esc(DEPTHS[(e.depth || 1) - 1]?.name)}">${DEPTHS.map((d) => `<i class="${d.v <= e.depth ? "on" : ""}"></i>`).join("")}</span>
+        <span>${esc(DEPTHS[(e.depth || 1) - 1]?.name)}</span>
+        ${!readOnly && hasDetails(e) ? `<button class="ghost toggle" data-toggle="${esc(e.id)}" aria-expanded="${expanded.has(e.id)}">${expanded.has(e.id) ? "Hide notes ▾" : "Show notes ▸"}</button>` : ""}</div>
+      ${readOnly ? (hasDetails(e) ? `<details><summary><span class="when-closed">Show notes ▸</span><span class="when-open">Hide notes ▾</span></summary>${detailsHtml(e)}</details>` : "")
+        : expanded.has(e.id) ? detailsHtml(e) : ""}
+    </li>`).join("");
+  return `<article class="medium">
+    <div class="head"><div><h3>${esc(m.name)}${m.archived ? '<span class="tag-archived">archived</span>' : ""}</h3>${m.description ? `<div class="desc">${esc(m.description)}</div>` : ""}</div>
+      <span class="count">${list.length}</span></div>
+    ${list.length ? `<ul class="entries">${items}</ul>` : `<div class="empty">Nothing logged from ${esc(m.name.toLowerCase())} this month.</div>`}
+    ${m.archived || readOnly ? "" : `<div class="foot"><button data-add="${esc(m.id)}">+ Log what you learned</button></div>`}
+  </article>`;
+}
+
+function detailsHtml(e) {
+  return (e.notes ? `<div class="notes">${esc(e.notes)}</div>` : "")
+    + (e.link && isSafeUrl(e.link) ? `<a href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">${esc(e.link)}</a>` : "");
+}
+
+return { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl,
+  activeOf, entriesOf, sheetMediums, statsView, mediumCard };
+})();
+</script>
 
 <script>
 (() => {
@@ -199,18 +285,8 @@ function computeMonthScore(/* monthKey, entries, mediums */) {
   return Math.floor(Math.random() * 101); // 0..100
 }
 
-const DEPTHS = [
-  { v: 1, name: "Encountered" },
-  { v: 2, name: "Understood" },
-  { v: 3, name: "Applied" },
-  { v: 4, name: "Shipped" },
-  { v: 5, name: "Mastered / taught" },
-];
 const EXPORT_FORMAT = { app: "growth-ledger", version: 1 };
-/* A sheet runs from the 26th of one month to the 25th of the next and is named
-   after the month it ends in: sheet "2026-12" covers Nov 26 – Dec 25.
-   Entries are placed on a sheet by their date; their stored `month` stays the calendar month. */
-const SHEET_START_DAY = 26;
+const { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl } = SheetRender;
 
 /* ---------- State ---------- */
 const S = {
@@ -227,21 +303,6 @@ const S = {
 
 /* ---------- Helpers ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function pad(n) { return String(n).padStart(2, "0"); }
-function todayKey() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
-function sheetOf(date) { return Number(date.slice(8, 10)) >= SHEET_START_DAY ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7); }
-function thisMonth() { return sheetOf(todayKey()); }
-function shiftMonth(key, delta) { const [y, m] = key.split("-").map(Number); const d = new Date(y, m - 1 + delta, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
-function monthLabel(key, short) { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-US", short ? { month: "short", year: "2-digit" } : { month: "long", year: "numeric" }); }
-function sheetStart(key) { return `${shiftMonth(key, -1)}-${SHEET_START_DAY}`; }
-function sheetEnd(key) { return `${key}-${pad(SHEET_START_DAY - 1)}`; }
-function sheetRange(key) {
-  const f = (d) => new Date(`${d}T00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return `${f(sheetStart(key))} – ${f(sheetEnd(key))}`;
-}
-function daysLeftInSheet() { return Math.round((Date.parse(sheetEnd(thisMonth())) - Date.parse(todayKey())) / 864e5); }
-function isSafeUrl(u) { try { const x = new URL(u); return x.protocol === "https:" || x.protocol === "http:"; } catch { return false; } }
 function store(k, v) { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch {} }
 function load(k) { try { return sessionStorage.getItem(k); } catch { return null; } }
 async function sha256(text) {
@@ -265,9 +326,11 @@ const useCap = (name) => (window.claude?.use ? window.claude.use(name) : Promise
 const HOSTED = !!window.claude?.use;
 const isAdmin = () => S.user?.role === "admin";
 
-const hasDetails = (e) => !!(e.notes || (e.link && isSafeUrl(e.link)));
-const activeMediums = () => S.mediums.filter((m) => !m.archived).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-const entriesIn = (key) => S.entries.filter((e) => sheetOf(e.date) === key);
+const activeMediums = () => SheetRender.activeOf(S.mediums);
+const entriesIn = (key) => SheetRender.entriesOf(S.entries, key);
+const sheetMediums = (list) => SheetRender.sheetMediums(S.mediums, list);
+const statsView = (key, list) => SheetRender.statsView(key, list, S.months, activeMediums().length);
+const mediumCard = (m, list) => SheetRender.mediumCard(m, list, { expanded: S.expanded });
 
 /* ---------- Auth ---------- */
 async function signIn(username, password) {
@@ -367,28 +430,7 @@ function bodyView() {
   return slowNote + (S.view === "admin" ? adminView() : sheetView());
 }
 
-// Active mediums, plus archived ones that still have entries in this month.
-function sheetMediums(list) {
-  const shown = activeMediums().slice();
-  for (const m of S.mediums.filter((m) => m.archived)) if (list.some((e) => e.mediumId === m.id)) shown.push(m);
-  return shown;
-}
 
-function statsView(key, list) {
-  const cur = thisMonth();
-  const touched = new Set(list.map((e) => e.mediumId)).size;
-  const fin = S.months[key];
-  let scoreHtml;
-  if (fin) scoreHtml = `<span class="v score">${fin.score}<span class="muted" style="font-size:.8rem">/100</span></span>`;
-  else if (key === cur) scoreHtml = `<span class="v">—</span><span class="pill open">scored in ${daysLeftInSheet() + 1}d</span>`;
-  else if (key > cur) scoreHtml = `<span class="v">—</span>`;
-  else scoreHtml = `<span class="v">—</span><span class="pill">no entries</span>`;
-  return `<div class="stats">
-        <div class="stat"><span class="label">Entries</span><span class="v">${list.length}</span></div>
-        <div class="stat"><span class="label">Mediums touched</span><span class="v">${touched}<span class="muted" style="font-size:.8rem">/${activeMediums().length}</span></span></div>
-        <div class="stat"><span class="label">Month score</span><div style="display:flex;gap:8px;align-items:center">${scoreHtml}</div></div>
-      </div>`;
-}
 
 function sheetView() {
   const key = S.month, isCurrent = key === thisMonth();
@@ -404,7 +446,6 @@ function sheetView() {
         <div class="sheet-title"><h2>${esc(monthLabel(key))}</h2><span class="range">${esc(sheetRange(key))}</span></div>
         <button id="next-month" aria-label="Next month" ${isCurrent ? "disabled" : ""}>→</button>
         ${isCurrent ? "" : `<button class="ghost" id="to-current">Back to this month</button>`}
-        <button id="view-only">Generate view-only sheet</button>
       </div>
       ${statsView(key, list)}
     </section>
@@ -422,29 +463,7 @@ function historyView() {
   }).join("")}</nav>`;
 }
 
-function mediumCard(m, list, readOnly = false) {
-  list = list.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || "").localeCompare(a.createdAt || ""));
-  const items = list.map((e) => `<li class="entry">
-      <div class="row"><span class="title">${esc(e.title)}</span>${readOnly ? "" : `<button class="ghost" data-edit="${esc(e.id)}" aria-label="Edit ${esc(e.title)}">Edit</button>`}</div>
-      <div class="meta"><span class="mono">${esc(e.date)}</span>
-        <span class="depth" title="Depth ${e.depth}/5: ${esc(DEPTHS[(e.depth || 1) - 1]?.name)}">${DEPTHS.map((d) => `<i class="${d.v <= e.depth ? "on" : ""}"></i>`).join("")}</span>
-        <span>${esc(DEPTHS[(e.depth || 1) - 1]?.name)}</span>
-        ${!readOnly && hasDetails(e) ? `<button class="ghost toggle" data-toggle="${esc(e.id)}" aria-expanded="${S.expanded.has(e.id)}">${S.expanded.has(e.id) ? "Hide notes ▾" : "Show notes ▸"}</button>` : ""}</div>
-      ${readOnly ? (hasDetails(e) ? `<details><summary><span class="when-closed">Show notes ▸</span><span class="when-open">Hide notes ▾</span></summary>${detailsHtml(e)}</details>` : "")
-        : S.expanded.has(e.id) ? detailsHtml(e) : ""}
-    </li>`).join("");
-  return `<article class="medium">
-    <div class="head"><div><h3>${esc(m.name)}${m.archived ? '<span class="tag-archived">archived</span>' : ""}</h3>${m.description ? `<div class="desc">${esc(m.description)}</div>` : ""}</div>
-      <span class="count">${list.length}</span></div>
-    ${list.length ? `<ul class="entries">${items}</ul>` : `<div class="empty">Nothing logged from ${esc(m.name.toLowerCase())} this month.</div>`}
-    ${m.archived || readOnly ? "" : `<div class="foot"><button data-add="${esc(m.id)}">+ Log what you learned</button></div>`}
-  </article>`;
-}
 
-function detailsHtml(e) {
-  return (e.notes ? `<div class="notes">${esc(e.notes)}</div>` : "")
-    + (e.link && isSafeUrl(e.link) ? `<a href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">${esc(e.link)}</a>` : "");
-}
 
 function adminView() {
   const all = S.mediums.slice().sort((a, b) => (a.archived - b.archived) || (a.order ?? 0) - (b.order ?? 0));
@@ -520,7 +539,6 @@ function bindMain() {
   app.querySelector("#prev-month")?.addEventListener("click", () => goMonth(shiftMonth(S.month, -1)));
   app.querySelector("#next-month")?.addEventListener("click", () => goMonth(shiftMonth(S.month, 1)));
   app.querySelector("#to-current")?.addEventListener("click", () => goMonth(thisMonth()));
-  app.querySelector("#view-only")?.addEventListener("click", () => openViewOnlyModal(S.month));
   app.querySelectorAll("[data-month]").forEach((b) => b.onclick = () => goMonth(b.dataset.month));
   app.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => openEntryModal({ mediumId: b.dataset.add }));
   app.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openEntryModal(S.entries.find((e) => e.id === b.dataset.edit)));
@@ -691,60 +709,9 @@ function buildMarkdown() {
   return out.join("\n");
 }
 
-/* ---------- View-only sheet ----------
-   A standalone HTML page of one month: same look as the sheet, no edit controls,
-   no scripts. How it gets served or shared is still to be decided. */
-function buildViewOnlySheet(key) {
-  const list = entriesIn(key);
-  const cards = sheetMediums(list).map((m) => mediumCard(m, list.filter((e) => e.mediumId === m.id), true)).join("");
-  const css = ($("#app-style") || $("style")).textContent;
-  const fonts = $('link[rel="stylesheet"][href*="fonts.googleapis.com"]')?.href;
-  const theme = document.documentElement.dataset.theme;
-  return `<!doctype html>
-<html lang="en"${theme ? ` data-theme="${esc(theme)}"` : ""}>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Growth Ledger · ${esc(monthLabel(key))}</title>
-${fonts ? `<link rel="stylesheet" href="${esc(fonts)}">` : ""}
-<style>${css}</style>
-</head>
-<body>
-<div class="wrap">
-  <header class="top">
-    <div class="brand"><h1>Growth Ledger</h1><span class="mark">view only</span></div>
-    <span class="muted" style="font-size:.85rem">Generated ${esc(new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }))}</span>
-  </header>
-  <section class="monthbar" aria-label="Month">
-    <div class="monthnav"><div class="sheet-title" style="align-items:flex-start"><h2 style="text-align:left">${esc(monthLabel(key))}</h2><span class="range">${esc(sheetRange(key))}</span></div></div>
-    ${statsView(key, list)}
-  </section>
-  <section class="grid" aria-label="Growth mediums">${cards}</section>
-</div>
-</body>
-</html>
-`;
-}
-
-function openViewOnlyModal(key) {
-  const html = buildViewOnlySheet(key);
-  showModal(`<h2>View-only sheet · ${esc(monthLabel(key))}</h2>
-    <p class="muted" style="margin:0">A read-only copy of this month as it is now. It isn't shared or stored anywhere yet.</p>
-    <iframe class="preview" title="View-only sheet preview" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
-    <div class="btnrow"><div class="right">
-      <button id="vo-download">Download .html</button>
-      <button class="primary" id="vo-close">Close</button>
-    </div></div>`, (root) => {
-    root.querySelector(".modal").classList.add("wide");
-    root.querySelector(".preview").srcdoc = html;
-    $("#vo-close").onclick = closeModal;
-    $("#vo-download").onclick = () => saveFile(`growth-ledger-${key}-view-only.html`, html);
-  });
-}
-
 async function saveFile(filename, text) {
   if (!HOSTED) {
-    const url = URL.createObjectURL(new Blob([text], { type: filename.endsWith(".json") ? "application/json" : filename.endsWith(".html") ? "text/html" : "text/markdown" }));
+    const url = URL.createObjectURL(new Blob([text], { type: filename.endsWith(".json") ? "application/json" : "text/markdown" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: filename });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);

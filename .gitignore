@@ -15,3 +15,7 @@ exports/
 # SQLite database (local runs)
 data/
 .pytest_cache/
+
+# Generated "last month's sheet" page and its data dump: personal data, never commit
+last-sheet.html
+gl-dump/

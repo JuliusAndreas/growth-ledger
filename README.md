@@ -9,13 +9,13 @@ It runs in two places from the same frontend file:
 - **Self-hosted:** FastAPI + SQLite, packaged with Docker. This is what this repository deploys.
 - **claude.ai artifact:** https://claude.ai/artifact/6YiHZK2PCiX44vszhuvzUF (private). Data lives in claude.ai's storage.
 
-A second, blank page is reserved for a later feature: `artifact/blank.html`, published at https://claude.ai/artifact/LqYWcP8K7H8h2t54xSMhrt (private). The self-hosted server doesn't serve it yet.
+A second page, **Last Month's Sheet**, shows a read-only copy of the last sheet: https://claude.ai/artifact/LqYWcP8K7H8h2t54xSMhrt (private). See [Last month's sheet](#last-months-sheet).
 
 ## Repository layout
 
 ```
 artifact/index.html      The whole frontend (HTML, CSS, JS in one file)
-artifact/blank.html      Placeholder page with its own fixed link, content to come
+scripts/render-sheet.mjs Builds the read-only "last month's sheet" page
 backend/app/main.py      FastAPI app: REST API, sign-in, serves the frontend
 backend/app/db.py        SQLite schema, default mediums, queries
 backend/app/models.py    Validation for mediums, entries, months
@@ -82,7 +82,7 @@ Import upserts every record by `id`. Records that exist only in the target stay 
 - **Month score:** when a month ends, the app stores a score (0 to 100) and a snapshot of that month's mediums. Scoring is a placeholder for now: `computeMonthScore()` in `artifact/index.html` returns a random number.
 - **Admin panel** (admin role only): add, edit, reorder, archive and restore mediums. Each medium has a weight that is stored for the future scoring formula.
 - **Export and import:** Markdown export for reading, and a JSON export/import holding all the data.
-- **View-only sheet:** the **Generate view-only sheet** button on the month bar builds a read-only copy of that month (same look, no edit controls, no scripts, notes collapsible). It opens in a preview and can be downloaded as a standalone `.html` file. Sharing and serving it is not built yet.
+- **Last month's sheet:** a separate read-only page with the last sheet, updated every month on the 24th. See below.
 
 ## How the frontend runs in two places
 
@@ -140,7 +140,7 @@ An entry's `month` is its calendar month (`date[:7]`). The sheet it appears on i
 
 ## Updating the claude.ai artifact
 
-Edit `artifact/index.html` (or `artifact/blank.html`), then republish it to its artifact URL (from Claude Code: publish this file with `url` set to the artifact link). Publishing without the URL creates a new artifact.
+Edit `artifact/index.html`, then republish it to its artifact URL (from Claude Code: publish this file with `url` set to the artifact link). Publishing without the URL creates a new artifact.
 
 To change the artifact's password, generate a new salt and hash and replace them in `USERS`:
 
@@ -151,9 +151,25 @@ printf '%s' "$SALT:admin:<new password>" | sha256sum
 
 Never commit a plain-text password.
 
+## Last month's sheet
+
+https://claude.ai/artifact/LqYWcP8K7H8h2t54xSMhrt shows the last sheet read-only: the same cards and stats as the app, with no edit controls and no scripts. Notes are collapsible.
+
+- **Which sheet:** on the 24th of each month it switches to the sheet that ends on the 25th. From Nov 24 to Dec 23 it shows November (Oct 26 – Nov 25). Entries logged on the 25th, after the switch, aren't included. The day is `PUBLISH_DAY` in `scripts/render-sheet.mjs`.
+- **How it's updated:** a Claude Code cloud scheduled task runs on the 24th. It reads the artifact's database with the ArtifactData tool, runs `node scripts/render-sheet.mjs gl-dump > last-sheet.html` and publishes the result to the page's URL.
+- **Same look as the app:** the script loads the `sheet-render` script and the `app-style` stylesheet from `artifact/index.html` and uses them to draw the page.
+
+Run it by hand with a JSON export or a database dump:
+
+```bash
+node scripts/render-sheet.mjs growth-ledger-export.json            # the sheet due today
+node scripts/render-sheet.mjs growth-ledger-export.json 2026-11    # a specific sheet
+```
+
+The output contains your entries. `last-sheet.html` and `gl-dump/` are git-ignored: don't commit them, because this repository is public.
+
 ## Roadmap
 
 - [ ] Scoring formula (replace `computeMonthScore`)
 - [ ] Daily sync of the JSON/Markdown export to Google Drive
 - [ ] Multiple user accounts and profiles
-- [ ] Serve or share the view-only sheet
