@@ -287,10 +287,10 @@ function computeMonthScore(/* monthKey, entries, mediums */) {
 }
 
 const EXPORT_FORMAT = { app: "growth-ledger", version: 1 };
-/* The "Last Month's Sheet" page is republished by a cloud scheduled task, since a page
-   can't publish another page. The publish button saves which sheet to show in
-   publish/request and opens the task, where Run now picks the request up. */
-const PUBLISH_TASK_URL = "https://claude.ai/code/routines/trig_01WdK3xJCTqbDNGEXhDN1SCX";
+/* The "Last Month's Sheet" page is republished by cloud tasks, since a page can't publish
+   another page. The publish button saves which sheet to show in publish/request and opens
+   the manual task, where Run now publishes it. The monthly task on the 24th ignores it. */
+const PUBLISH_TASK_URL = "https://claude.ai/code/routines/trig_01PhSURsnswr7hZLiNM5syN6";
 const { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl } = SheetRender;
 
 /* ---------- State ---------- */

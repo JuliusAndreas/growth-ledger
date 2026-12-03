@@ -5,9 +5,10 @@
 //
 // <data> is either a Growth Ledger JSON export, or a directory dumped with the
 // ArtifactData tool (out_dir) that holds mediums/, entries/ and months/ with one
-// <id>.json per document. The sheet defaults to the one due for publishing today,
-// unless the dump has a publish/request.json from the app's publish button that is
-// less than REQUEST_TTL_HOURS old.
+// <id>.json per document. If the dump has publish/request.json (saved by the app's
+// "Publish to view-only page" button) that sheet is rendered; otherwise the sheet due
+// under the monthly rule. The scheduled task never dumps publish/, so it always
+// follows the monthly rule; the manual task dumps it and renders your last request.
 //
 // The cards, stats and styles come from artifact/index.html (its "sheet-render"
 // script and "app-style" stylesheet), so the page looks exactly like the app.
@@ -19,7 +20,6 @@ import vm from "node:vm";
 // On the 24th the sheet ending on the 25th replaces the previous one, so from
 // Nov 24 to Dec 23 the page shows the November sheet (Oct 26 – Nov 25).
 const PUBLISH_DAY = 24;
-const REQUEST_TTL_HOURS = 12;
 const TITLE = "Last Month's Sheet";
 
 const [dataPath, sheetArg] = process.argv.slice(2);
@@ -50,9 +50,9 @@ const data = loadData(dataPath);
 const months = Object.fromEntries((data.months || []).map(({ id, ...v }) => [id, v]));
 const today = R.todayKey();
 const req = data.request;
-const requested = req && /^\d{4}-\d{2}$/.test(req.sheet) && Date.now() - Date.parse(req.requestedAt) < REQUEST_TTL_HOURS * 36e5 ? req.sheet : null;
+const requested = req && /^\d{4}-\d{2}$/.test(req.sheet) ? req.sheet : null;
 const sheet = sheetArg || requested || (Number(today.slice(8)) >= PUBLISH_DAY ? today.slice(0, 7) : R.shiftMonth(today.slice(0, 7), -1));
-const why = sheetArg ? "given on the command line" : requested ? `requested from the app at ${req.requestedAt}` : "monthly schedule";
+const why = sheetArg ? "given on the command line" : requested ? `requested from the app at ${req.requestedAt}` : "monthly rule";
 
 const list = R.entriesOf(data.entries, sheet);
 const cards = R.sheetMediums(data.mediums, list)
