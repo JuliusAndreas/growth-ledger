@@ -455,7 +455,6 @@ function sheetView() {
         <button id="prev-month" aria-label="Previous month">←</button>
         <div class="sheet-title"><h2>${esc(monthLabel(key))}</h2><span class="range">${esc(sheetRange(key))}</span></div>
         <button id="next-month" aria-label="Next month" ${isCurrent ? "disabled" : ""}>→</button>
-        ${isCurrent ? "" : `<button class="ghost" id="to-current">Back to this month</button>`}
         ${isCurrent ? "" : open ? `<span class="unlocked-note">Open for entries until you switch months</span>`
           : `<button class="unlock" id="unlock-month">Enable entries</button>`}
         ${HOSTED ? `<a class="btn" id="publish-sheet" href="${PUBLISH_TASK_URL}" target="_blank" rel="noopener noreferrer">Publish to view-only page</a>` : ""}
@@ -553,7 +552,6 @@ function bindMain() {
   const app = $("#app");
   app.querySelector("#prev-month")?.addEventListener("click", () => goMonth(shiftMonth(S.month, -1)));
   app.querySelector("#next-month")?.addEventListener("click", () => goMonth(shiftMonth(S.month, 1)));
-  app.querySelector("#to-current")?.addEventListener("click", () => goMonth(thisMonth()));
   app.querySelector("#unlock-month")?.addEventListener("click", () => { S.unlocked = S.month; render(); });
   app.querySelector("#publish-sheet")?.addEventListener("click", () => {
     const sheet = S.month; // the link still opens the task page; this only records the request
