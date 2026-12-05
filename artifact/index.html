@@ -397,7 +397,6 @@ function subscribe() {
   }, fail);
 }
 
-
 /* ---------- Rendering ---------- */
 function render() {
   const app = $("#app");
@@ -737,7 +736,7 @@ async function startImport(file) {
   try { data = JSON.parse(await file.text()); } catch { toast("That file isn't valid JSON."); return; }
   if (data?.app !== EXPORT_FORMAT.app || !Array.isArray(data.mediums) || !Array.isArray(data.entries)) { toast("That file isn't an Altar of the old gods export."); return; }
   showModal(`<h2>Import ${esc(file.name)}</h2>
-    <p class="muted" style="margin:0">Adds or overwrites ${data.mediums.length} mediums, and ${data.entries.length} entries, matched by id. Records that are only in this app stay as they are.</p>
+    <p class="muted" style="margin:0">Adds or overwrites ${data.mediums.length} mediums and ${data.entries.length} entries, matched by id. Records that are only in this app stay as they are.</p>
     <div class="err" id="i-err" role="alert"></div>
     <div class="btnrow"><div class="right"><button id="i-cancel">Cancel</button><button class="primary" id="i-go">Import</button></div></div>`, () => {
     $("#i-cancel").onclick = closeModal;
