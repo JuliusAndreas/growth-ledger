@@ -4,7 +4,7 @@
 //   node scripts/render-sheet.mjs <data> [YYYY-MM] > last-sheet.html
 //
 // <data> is either a Growth Ledger JSON export, or a directory dumped with the
-// ArtifactData tool (out_dir) that holds mediums/, entries/ and months/ with one
+// ArtifactData tool (out_dir) that holds mediums/ and entries/ with one
 // <id>.json per document. If the dump has publish/request.json (saved by the app's
 // "Publish to view-only page" button) that sheet is rendered; otherwise the sheet due
 // under the monthly rule. The scheduled task never dumps publish/, so it always
@@ -43,11 +43,10 @@ function loadData(p) {
     return fs.readdirSync(dir).filter((f) => f.endsWith(".json"))
       .map((f) => ({ id: f.slice(0, -5), ...JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) }));
   };
-  return { mediums: docs("mediums"), entries: docs("entries"), months: docs("months"), request: docs("publish").find((d) => d.id === "request") };
+  return { mediums: docs("mediums"), entries: docs("entries"), request: docs("publish").find((d) => d.id === "request") };
 }
 
 const data = loadData(dataPath);
-const months = Object.fromEntries((data.months || []).map(({ id, ...v }) => [id, v]));
 const today = R.todayKey();
 const req = data.request;
 const requested = req && /^\d{4}-\d{2}$/.test(req.sheet) ? req.sheet : null;
@@ -71,7 +70,7 @@ ${fonts ? `<link rel="stylesheet" href="${R.esc(fonts)}">` : ""}
   </header>
   <section class="monthbar" aria-label="Month">
     <div class="monthnav"><div class="sheet-title" style="align-items:flex-start"><h2 style="text-align:left">${R.esc(R.monthLabel(sheet))}</h2><span class="range">${R.esc(R.sheetRange(sheet))}</span></div></div>
-    ${R.statsView(sheet, list, months, R.activeOf(data.mediums).length)}
+    ${R.statsView(sheet, list, R.activeOf(data.mediums).length)}
   </section>
   <section class="grid" aria-label="Growth mediums">${cards}</section>
 </div>

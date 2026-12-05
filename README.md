@@ -80,7 +80,7 @@ Import upserts every record by `id`. Records that exist only in the target stay 
 
 - **Monthly sheets:** each sheet covers the 26th to the 25th (`SHEET_START_DAY` in `artifact/index.html`). One card per active medium. Each entry has a title, notes, an optional link, a date and a depth from 1 to 5 (Encountered, Understood, Applied, Shipped, Mastered/taught). Notes start collapsed.
 - **Past sheets are inactive:** only the current sheet takes new or changed entries, and an entry's date must fall in it. A past sheet shows its entries read-only with a red **Enable entries** button. That button opens the sheet until you switch to another month. The rule is enforced in the browser only. The API still accepts any date.
-- **Month score:** when a month ends, the app stores a score (0 to 100) and a snapshot of that month's mediums. Scoring is a placeholder for now: `computeMonthScore()` in `artifact/index.html` returns a random number.
+- **Month score:** a finished sheet with entries gets a score from 0 to 100. Scores aren't stored. They're calculated from the sheet's entries every time it's shown, so adding, editing or deleting an entry updates the score, and a sheet with no entries left has none. The formula is a placeholder for now: `monthScore()` in `artifact/index.html` derives a number from a hash of the entries, so it only changes when the entries do.
 - **Admin panel** (admin role only): add, edit, reorder, archive and restore mediums. Each medium has a weight that is stored for the future scoring formula.
 - **Export and import:** Markdown export for reading, and a JSON export/import holding all the data.
 - **Last month's sheet:** a separate read-only page with the last sheet, updated every month on the 24th. You can also publish any sheet to it with **Publish to view-only page** (claude.ai only). See below.
@@ -120,7 +120,7 @@ Interactive docs: `/api/docs`.
 |---|---|
 | `mediums` | `id`, `name`, `description`, `weight`, `sort_order`, `archived`, `created_at` |
 | `entries` | `id`, `medium_id` → mediums, `date` (YYYY-MM-DD), `month` (YYYY-MM), `title`, `notes`, `link`, `depth` (1–5), `created_at`, `updated_at` |
-| `months` | `id` (YYYY-MM), `score`, `mediums` (JSON snapshot), `finalized_at` |
+| `months` | `id` (YYYY-MM), `score`, `mediums` (JSON snapshot), `finalized_at`. Unused since scores are calculated on the fly; kept so old data and exports still load. |
 
 The API and the JSON export use camelCase names (`mediumId`, `createdAt`, `order`, `finalizedAt`).
 
@@ -134,10 +134,11 @@ An entry's `month` is its calendar month (`date[:7]`). The sheet it appears on i
   "version": 1,
   "exportedAt": "2026-11-24T12:00:00.000Z",
   "mediums": [{ "id": "books", "name": "Books", "description": "...", "weight": 1, "order": 0, "archived": false, "createdAt": "..." }],
-  "entries": [{ "id": "...", "mediumId": "books", "date": "2026-11-24", "month": "2026-11", "title": "...", "notes": "...", "link": "", "depth": 3, "createdAt": "...", "updatedAt": "..." }],
-  "months":  [{ "id": "2026-10", "score": 57, "mediums": [ ... ], "finalizedAt": "..." }]
+  "entries": [{ "id": "...", "mediumId": "books", "date": "2026-11-24", "month": "2026-11", "title": "...", "notes": "...", "link": "", "depth": 3, "createdAt": "...", "updatedAt": "..." }]
 }
 ```
+
+Older exports also have a `months` list of stored scores. Import ignores it.
 
 ## Updating the claude.ai artifact
 
@@ -174,6 +175,6 @@ The output contains your entries. `last-sheet.html` and `gl-dump/` are git-ignor
 
 ## Roadmap
 
-- [ ] Scoring formula (replace `computeMonthScore`)
+- [ ] Scoring formula (replace the placeholder in `monthScore`)
 - [ ] Daily sync of the JSON/Markdown export to Google Drive
 - [ ] Multiple user accounts and profiles

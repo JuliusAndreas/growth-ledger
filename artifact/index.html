@@ -223,12 +223,24 @@ function sheetMediums(mediums, list) {
   return shown;
 }
 
-function statsView(key, list, months, activeCount) {
+/* Scores aren't stored: a finished sheet with entries is scored from its entries
+   every time it's shown, so editing or deleting entries never leaves a stale score.
+   Placeholder until the formula is decided: a 0..100 number derived from the
+   entries (FNV-1a hash), so it stays the same until the sheet's entries change. */
+function monthScore(key, list) {
+  if (key >= thisMonth() || !list.length) return null;
+  const text = list.map((e) => `${e.id}|${e.date}|${e.mediumId}|${e.depth}`).sort().join("\n");
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0) % 101;
+}
+
+function statsView(key, list, activeCount) {
   const cur = thisMonth();
   const touched = new Set(list.map((e) => e.mediumId)).size;
-  const fin = months[key];
+  const score = monthScore(key, list);
   let scoreHtml;
-  if (fin) scoreHtml = `<span class="v score">${fin.score}<span class="muted" style="font-size:.8rem">/100</span></span>`;
+  if (score !== null) scoreHtml = `<span class="v score">${score}<span class="muted" style="font-size:.8rem">/100</span></span>`;
   else if (key === cur) scoreHtml = `<span class="v">—</span><span class="pill open">scored in ${daysLeftInSheet() + 1}d</span>`;
   else if (key > cur) scoreHtml = `<span class="v">—</span>`;
   else scoreHtml = `<span class="v">—</span><span class="pill">no entries</span>`;
@@ -263,7 +275,7 @@ function detailsHtml(e) {
     + (e.link && isSafeUrl(e.link) ? `<a href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">${esc(e.link)}</a>` : "");
 }
 
-return { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl,
+return { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl, monthScore,
   activeOf, entriesOf, sheetMediums, statsView, mediumCard };
 })();
 </script>
@@ -283,28 +295,22 @@ const USERS = [
     hash: "f6704b42a27ff71048bad5a0c89c37e328d3caf79980ce604e76b2a14508be6f" },
 ];
 
-/* ---------- Scoring: placeholder until the formula is decided ---------- */
-function computeMonthScore(/* monthKey, entries, mediums */) {
-  return Math.floor(Math.random() * 101); // 0..100
-}
-
 const EXPORT_FORMAT = { app: "growth-ledger", version: 1 };
 /* The "Last Month's Sheet" page is republished by cloud tasks, since a page can't publish
    another page. The publish button saves which sheet to show in publish/request and opens
    the manual task, where Run now publishes it. The monthly task on the 24th ignores it. */
 const PUBLISH_TASK_URL = "https://claude.ai/code/routines/trig_01PhSURsnswr7hZLiNM5syN6";
-const { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl } = SheetRender;
+const { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl, monthScore } = SheetRender;
 
 /* ---------- State ---------- */
 const S = {
   user: null,
   db: null, dbStatus: "connecting", // connecting | ready | slow | absent | error
   downloads: undefined,
-  mediums: [], entries: [], months: {},
-  got: { mediums: false, entries: false, months: false },
+  mediums: [], entries: [],
+  got: { mediums: false, entries: false },
   view: "sheet", month: thisMonth(),
   unlocked: null, // a past sheet opened for entries with the red button, until the month changes
-  finalizeDone: false,
   expanded: new Set(), // entry ids whose notes are open; collapsed by default
   fallbackExport: null,
 };
@@ -337,7 +343,7 @@ const isAdmin = () => S.user?.role === "admin";
 const activeMediums = () => SheetRender.activeOf(S.mediums);
 const entriesIn = (key) => SheetRender.entriesOf(S.entries, key);
 const sheetMediums = (list) => SheetRender.sheetMediums(S.mediums, list);
-const statsView = (key, list) => SheetRender.statsView(key, list, S.months, activeMediums().length);
+const statsView = (key, list) => SheetRender.statsView(key, list, activeMediums().length);
 const mediumCard = (m, list) => SheetRender.mediumCard(m, list, { expanded: S.expanded, readOnly: !isOpen(S.month) });
 // Past sheets are inactive (no new or changed entries) unless unlocked; the current sheet is always open.
 const isOpen = (key) => key === thisMonth() || key === S.unlocked;
@@ -377,7 +383,7 @@ function subscribe() {
   const done = (key) => (snap) => {
     if (!snap.metadata.fromCache) {
       S.got[key] = true;
-      if (S.got.mediums && S.got.entries && S.got.months) { clearTimeout(slow); S.dbStatus = "ready"; queueMicrotask(finalizePastMonths); }
+      if (S.got.mediums && S.got.entries) { clearTimeout(slow); S.dbStatus = "ready"; }
     }
   };
   const fail = (e) => { clearTimeout(slow); S.dbStatus = "error"; S.dbError = e; render(); };
@@ -389,26 +395,8 @@ function subscribe() {
     S.entries = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     done("entries")(snap); render();
   }, fail);
-  S.db.collection("months").onSnapshot((snap) => {
-    S.months = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
-    done("months")(snap); render();
-  }, fail);
 }
 
-/* A sheet gets its score once it is over: the score and the medium list at
-   that moment are stored, so later changes to mediums don't rewrite history. */
-async function finalizePastMonths() {
-  if (S.finalizeDone || !S.db) return;
-  S.finalizeDone = true;
-  const current = thisMonth();
-  const keys = [...new Set(S.entries.map((e) => sheetOf(e.date)))].filter((k) => k < current && !S.months[k]).sort();
-  for (const k of keys) {
-    const snapshot = S.mediums.map((m) => ({ id: m.id, name: m.name, weight: m.weight ?? 1, archived: !!m.archived }));
-    const score = computeMonthScore(k, entriesIn(k), snapshot);
-    try { await S.db.collection("months").doc(k).set({ score, mediums: snapshot, finalizedAt: new Date().toISOString() }); }
-    catch (e) { console.warn("finalize failed", k, e); }
-  }
-}
 
 /* ---------- Rendering ---------- */
 function render() {
@@ -469,9 +457,9 @@ function historyView() {
   const cur = thisMonth();
   const keys = Array.from({ length: 6 }, (_, i) => shiftMonth(cur, -5 + i));
   return `<nav class="history" aria-label="Recent months">${keys.map((k) => {
-    const f = S.months[k];
-    const s = f ? `${f.score}` : k === cur ? "open" : "—";
-    return `<button class="hist" data-month="${k}" aria-current="${k === S.month}" title="${esc(sheetRange(k))}"><span class="m">${esc(monthLabel(k, true))}</span><span class="s${f ? " done" : ""}">${esc(s)}</span></button>`;
+    const score = monthScore(k, entriesIn(k));
+    const s = score !== null ? `${score}` : k === cur ? "open" : "—";
+    return `<button class="hist" data-month="${k}" aria-current="${k === S.month}" title="${esc(sheetRange(k))}"><span class="m">${esc(monthLabel(k, true))}</span><span class="s${score !== null ? " done" : ""}">${esc(s)}</span></button>`;
   }).join("")}</nav>`;
 }
 
@@ -503,7 +491,7 @@ function adminView() {
       </table></div>
     </section>
     <section class="panel">
-      <div><h2>Export and import</h2><p class="muted" style="margin:4px 0 0">The JSON file holds everything (mediums, entries, month scores) and can be imported into another copy of Altar of the old gods. The Markdown file is for reading.</p></div>
+      <div><h2>Export and import</h2><p class="muted" style="margin:4px 0 0">The JSON file holds everything (mediums and entries) and can be imported into another copy of Altar of the old gods. The Markdown file is for reading.</p></div>
       <div class="export-row">
         <button id="export-md">Export Markdown</button>
         <button id="export-json">Export JSON</button>
@@ -513,7 +501,7 @@ function adminView() {
       ${S.fallbackExport ? `<div class="field"><span>${esc(S.fallbackExport.filename)}: saving files isn't available here, so copy it instead.</span>
         <textarea class="fallback-out" id="fallback-out" readonly>${esc(S.fallbackExport.text)}</textarea>
         <div><button id="copy-fallback">Copy</button></div></div>` : ""}
-      <p class="muted" style="margin:0;font-size:.85rem">${S.entries.length} entries · ${S.mediums.length} mediums · ${Object.keys(S.months).length} scored months</p>
+      <p class="muted" style="margin:0;font-size:.85rem">${S.entries.length} entries · ${S.mediums.length} mediums · ${[...new Set(S.entries.map((e) => sheetOf(e.date)))].filter((k) => k < thisMonth()).length} scored months</p>
     </section>`;
 }
 
@@ -701,7 +689,6 @@ function buildJson() {
     ...EXPORT_FORMAT, exportedAt: new Date().toISOString(),
     mediums: S.mediums.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     entries: S.entries.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")),
-    months: Object.entries(S.months).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.id.localeCompare(b.id)),
   };
 }
 
@@ -711,8 +698,8 @@ function buildMarkdown() {
   const byId = Object.fromEntries(S.mediums.map((m) => [m.id, m]));
   for (const k of keys) {
     const list = entriesIn(k);
-    const f = S.months[k];
-    out.push(`## ${monthLabel(k)} (${sheetRange(k)})`, ``, `- Score: ${f ? `${f.score}/100` : k === thisMonth() ? "open (scored at month end)" : "not scored"}`, `- Entries: ${list.length}`, ``);
+    const score = monthScore(k, list);
+    out.push(`## ${monthLabel(k)} (${sheetRange(k)})`, ``, `- Score: ${score !== null ? `${score}/100` : k === thisMonth() ? "open (scored at month end)" : "not scored"}`, `- Entries: ${list.length}`, ``);
     const ids = [...activeMediums().map((m) => m.id), ...new Set(list.map((e) => e.mediumId))].filter((v, i, a) => a.indexOf(v) === i);
     for (const id of ids) {
       const items = list.filter((e) => e.mediumId === id).sort((a, b) => a.date.localeCompare(b.date));
@@ -749,9 +736,8 @@ async function startImport(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { toast("That file isn't valid JSON."); return; }
   if (data?.app !== EXPORT_FORMAT.app || !Array.isArray(data.mediums) || !Array.isArray(data.entries)) { toast("That file isn't an Altar of the old gods export."); return; }
-  const months = Array.isArray(data.months) ? data.months : [];
   showModal(`<h2>Import ${esc(file.name)}</h2>
-    <p class="muted" style="margin:0">Adds or overwrites ${data.mediums.length} mediums, ${data.entries.length} entries and ${months.length} month scores, matched by id. Records that are only in this app stay as they are.</p>
+    <p class="muted" style="margin:0">Adds or overwrites ${data.mediums.length} mediums, and ${data.entries.length} entries, matched by id. Records that are only in this app stay as they are.</p>
     <div class="err" id="i-err" role="alert"></div>
     <div class="btnrow"><div class="right"><button id="i-cancel">Cancel</button><button class="primary" id="i-go">Import</button></div></div>`, () => {
     $("#i-cancel").onclick = closeModal;
@@ -760,7 +746,6 @@ async function startImport(file) {
       const jobs = [
         ...data.mediums.map((r) => ["mediums", r]),
         ...data.entries.map((r) => ["entries", r]),
-        ...months.map((r) => ["months", r]),
       ];
       let n = 0;
       try {
