@@ -2,7 +2,7 @@
 
 A personal growth tracker. You log what you learn each month, grouped by the medium you learned it from (books, algorithm problems, work challenges, and so on). Each month is a fresh sheet built from the same set of mediums, and a finished month gets a score.
 
-A sheet runs from the 26th of one month to the 25th of the next and is named after the month it ends in, so **December 2026** covers Nov 26 – Dec 25.
+A sheet runs from the 21st of one month to the 20th of the next and is named after the month it ends in, so **December 2026** covers Nov 21 – Dec 20.
 
 It runs in two places from the same frontend file:
 
@@ -78,12 +78,12 @@ Import upserts every record by `id`. Records that exist only in the target stay 
 
 ## Features
 
-- **Monthly sheets:** each sheet covers the 26th to the 25th (`SHEET_START_DAY` in `artifact/index.html`). One card per active medium. Each entry has a title, notes, an optional link, a date and a depth from 1 to 5 (Encountered, Understood, Applied, Shipped, Mastered/taught). Notes start collapsed.
+- **Monthly sheets:** each sheet covers the 21st to the 20th (`SHEET_START_DAY` in `artifact/index.html`). One card per active medium. Each entry has a title, notes, an optional link, a date and a depth from 1 to 5 (Encountered, Understood, Applied, Shipped, Mastered/taught). Notes start collapsed.
 - **Past sheets are inactive:** only the current sheet takes new or changed entries, and an entry's date must fall in it. A past sheet shows its entries read-only with a red **Enable entries** button. That button opens the sheet until you switch to another month. The rule is enforced in the browser only. The API still accepts any date.
 - **Month score:** a finished sheet with entries gets a score from 0 to 100. Scores aren't stored. They're calculated from the sheet's entries every time it's shown, so adding, editing or deleting an entry updates the score, and a sheet with no entries left has none. The formula is a placeholder for now: `monthScore()` in `artifact/index.html` derives a number from a hash of the entries, so it only changes when the entries do.
 - **Admin panel** (admin role only): add, edit, reorder, archive and restore mediums. Each medium has a weight that is stored for the future scoring formula.
 - **Export and import:** Markdown export for reading, and a JSON export/import holding all the data.
-- **Last month's sheet:** a separate read-only page with the last sheet, updated every month on the 24th. You can also publish any sheet to it with **Publish to view-only page** (claude.ai only). See below.
+- **Last month's sheet:** a separate read-only page with the last sheet, updated every month on the 20th. You can also publish any sheet to it with **Publish to view-only page** (claude.ai only). See below.
 
 ## How the frontend runs in two places
 
@@ -124,7 +124,7 @@ Interactive docs: `/api/docs`.
 
 The API and the JSON export use camelCase names (`mediumId`, `createdAt`, `order`, `finalizedAt`).
 
-An entry's `month` is its calendar month (`date[:7]`). The sheet it appears on is worked out from its `date`, so an entry dated 2026-11-28 has `month` `2026-11` but shows on the December 2026 sheet. `months` documents are keyed by sheet (`2026-12` = Nov 26 – Dec 25).
+An entry's `month` is its calendar month (`date[:7]`). The sheet it appears on is worked out from its `date`, so an entry dated 2026-11-28 has `month` `2026-11` but shows on the December 2026 sheet. `months` documents are keyed by sheet (`2026-12` = Nov 21 – Dec 20).
 
 ## JSON export format (version 1)
 
@@ -157,9 +157,9 @@ Never commit a plain-text password.
 
 https://claude.ai/artifact/LqYWcP8K7H8h2t54xSMhrt shows the last sheet read-only: the same cards and stats as the app, with no edit controls and no scripts. Notes are collapsible.
 
-- **Which sheet:** on the 24th of each month it switches to the sheet that ends on the 25th. From Nov 24 to Dec 23 it shows November (Oct 26 – Nov 25). Entries logged on the 25th, after the switch, aren't included. The day is `PUBLISH_DAY` in `scripts/render-sheet.mjs`.
+- **Which sheet:** on the 20th of each month, the last day of a sheet, it switches to that sheet. From Nov 20 to Dec 19 it shows November (Oct 21 – Nov 20). Entries logged on the 20th after the run aren't included. The day is `PUBLISH_DAY` in `scripts/render-sheet.mjs`.
 - **How it's updated:** two Claude Code cloud tasks read the artifact's database with the ArtifactData tool, run `node scripts/render-sheet.mjs gl-dump > last-sheet.html` and publish the result to the page's URL:
-  - **Monthly** ([trig_01WdK3xJCTqbDNGEXhDN1SCX](https://claude.ai/code/routines/trig_01WdK3xJCTqbDNGEXhDN1SCX)), on the 24th at 06:00 UTC. It reads only `mediums`, `entries` and `months`, so it always applies the monthly rule, whatever was published by hand before.
+  - **Monthly** ([trig_01WdK3xJCTqbDNGEXhDN1SCX](https://claude.ai/code/routines/trig_01WdK3xJCTqbDNGEXhDN1SCX)), on the 20th at 06:00 UTC (09:30 in Tehran). It reads only `mediums`, `entries` and `months`, so it always applies the monthly rule, whatever was published by hand before.
   - **Manual** ([trig_01PhSURsnswr7hZLiNM5syN6](https://claude.ai/code/routines/trig_01PhSURsnswr7hZLiNM5syN6)), no schedule, started with Run now. It also reads `publish` and renders the sheet you chose.
 - **Publishing any sheet by hand:** on claude.ai, each sheet's month bar has **Publish to view-only page**. It saves `{sheet, requestedAt}` as `publish/request` in the app's data and opens the manual task's page in a new tab. Click **Run now** there and the page shows that sheet about a minute later. Run now always publishes the sheet you chose last. A page can't publish another page itself, which is why a task does the publishing. The next monthly run replaces it as usual. The self-hosted app hides the button.
 - **Same look as the app:** the script loads the `sheet-render` script and the `app-style` stylesheet from `artifact/index.html` and uses them to draw the page.

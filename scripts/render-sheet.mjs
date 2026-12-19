@@ -17,9 +17,9 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 
-// On the 24th the sheet ending on the 25th replaces the previous one, so from
-// Nov 24 to Dec 23 the page shows the November sheet (Oct 26 – Nov 25).
-const PUBLISH_DAY = 24;
+// On the 20th, the last day of a sheet, that sheet replaces the previous one, so
+// from Nov 20 to Dec 19 the page shows the November sheet (Oct 21 – Nov 20).
+const PUBLISH_DAY = 20;
 const TITLE = "Last Month's Sheet";
 
 const [dataPath, sheetArg] = process.argv.slice(2);

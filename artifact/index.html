@@ -192,10 +192,10 @@ const DEPTHS = [
   { v: 4, name: "Shipped" },
   { v: 5, name: "Mastered / taught" },
 ];
-/* A sheet runs from the 26th of one month to the 25th of the next and is named
-   after the month it ends in: sheet "2026-12" covers Nov 26 – Dec 25.
+/* A sheet runs from the 21st of one month to the 20th of the next and is named
+   after the month it ends in: sheet "2026-12" covers Nov 21 – Dec 20.
    Entries are placed on a sheet by their date; their stored `month` stays the calendar month. */
-const SHEET_START_DAY = 26;
+const SHEET_START_DAY = 21;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function pad(n) { return String(n).padStart(2, "0"); }
@@ -298,7 +298,7 @@ const USERS = [
 const EXPORT_FORMAT = { app: "growth-ledger", version: 1 };
 /* The "Last Month's Sheet" page is republished by cloud tasks, since a page can't publish
    another page. The publish button saves which sheet to show in publish/request and opens
-   the manual task, where Run now publishes it. The monthly task on the 24th ignores it. */
+   the manual task, where Run now publishes it. The monthly task on the 20th ignores it. */
 const PUBLISH_TASK_URL = "https://claude.ai/code/routines/trig_01PhSURsnswr7hZLiNM5syN6";
 const { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl, monthScore } = SheetRender;
 
