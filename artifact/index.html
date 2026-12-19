@@ -203,7 +203,7 @@ function todayKey() { const d = new Date(); return `${d.getFullYear()}-${pad(d.g
 function sheetOf(date) { return Number(date.slice(8, 10)) >= SHEET_START_DAY ? shiftMonth(date.slice(0, 7), 1) : date.slice(0, 7); }
 function thisMonth() { return sheetOf(todayKey()); }
 function shiftMonth(key, delta) { const [y, m] = key.split("-").map(Number); const d = new Date(y, m - 1 + delta, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
-function monthLabel(key, short) { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-US", short ? { month: "short", year: "2-digit" } : { month: "long", year: "numeric" }); }
+function monthLabel(key, short) { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-US", short ? { month: "short", year: "numeric" } : { month: "long", year: "numeric" }); }
 function sheetStart(key) { return `${shiftMonth(key, -1)}-${SHEET_START_DAY}`; }
 function sheetEnd(key) { return `${key}-${pad(SHEET_START_DAY - 1)}`; }
 function sheetRange(key) {
