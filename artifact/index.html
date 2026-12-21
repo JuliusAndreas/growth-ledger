@@ -17,6 +17,7 @@
   --danger: #b4322a;
   --danger-soft: #f8e1df;
   --good: #2f7d32;
+  --over: #7c3aed;
   --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -26,14 +27,14 @@
   :root:not([data-theme="light"]) {
     --bg: #0f1514; --surface: #161e1c; --surface-2: #1d2725; --line: #2a3633;
     --fg: #e3ebe8; --muted: #93a39e; --accent: #3cc2b0; --accent-fg: #07211d;
-    --accent-soft: #173a35; --danger: #f0786e; --danger-soft: #3a1f1d; --good: #7cc97f;
+    --accent-soft: #173a35; --danger: #f0786e; --danger-soft: #3a1f1d; --good: #7cc97f; --over: #b794f6;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0f1514; --surface: #161e1c; --surface-2: #1d2725; --line: #2a3633;
   --fg: #e3ebe8; --muted: #93a39e; --accent: #3cc2b0; --accent-fg: #07211d;
-  --accent-soft: #173a35; --danger: #f0786e; --danger-soft: #3a1f1d; --good: #7cc97f;
+  --accent-soft: #173a35; --danger: #f0786e; --danger-soft: #3a1f1d; --good: #7cc97f; --over: #b794f6;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -92,6 +93,10 @@ nav.actions .who { font-size: 0.85rem; color: var(--muted); }
 .stat { display: flex; flex-direction: column; gap: 2px; }
 .stat .v { font-family: var(--font-mono); font-size: 1.35rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .stat .v.score { color: var(--accent); }
+/* Score tones: over 100 is purple, under 40 is red (scoreTone). */
+.stat .v.score.over, .hist .s.done.over { color: var(--over); }
+.stat .v.score.low, .hist .s.done.low { color: var(--danger); }
+.stat .v.score.over .muted, .stat .v.score.low .muted { color: inherit; opacity: 0.8; }
 .hint { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 3px; border: 1px solid currentColor; border-radius: 50%; font-size: 0.62rem; line-height: 1; letter-spacing: 0; cursor: help; vertical-align: 1px; }
 .hint:hover, .hint:focus-visible { color: var(--accent); outline: none; }
 .hint .tip { display: none; position: absolute; z-index: 20; top: calc(100% + 8px); right: -10px; width: 250px; max-width: 80vw; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.15); font-size: 0.8rem; font-weight: 400; line-height: 1.45; text-transform: none; letter-spacing: normal; text-align: left; cursor: auto; }
@@ -238,20 +243,23 @@ const SCORE_HINT = `<b>How the month score works</b>
   <span>Each entry is worth 5 points. Depth doesn't count yet.</span>
   <span>Touch more mediums for a bonus on the total:</span>
   <span>4 mediums: +10%<br>5 mediums: +20%<br>6 mediums: +30%</span>
-  <span>Rounded to a whole number. A sheet is scored once it ends on the ${SHEET_START_DAY - 1}th.</span>`;
+  <span>Rounded to a whole number and shown out of 100. Above 100 turns purple, below 40 red.</span>
+  <span>A sheet is scored once it ends on the ${SHEET_START_DAY - 1}th.</span>`;
 function monthScore(key, list) {
   if (key >= thisMonth() || !list.length) return null;
   const touched = new Set(list.map((e) => e.mediumId)).size;
   const bonus = touched >= 6 ? 30 : touched === 5 ? 20 : touched === 4 ? 10 : 0;
   return Math.round(list.length * 5 * (100 + bonus) / 100);
 }
+// Scores are out of 100 but can go past it: "over" (purple) above 100, "low" (red) below 40.
+const scoreTone = (score) => score > 100 ? "over" : score < 40 ? "low" : "";
 
 function statsView(key, list, activeCount) {
   const cur = thisMonth();
   const touched = new Set(list.map((e) => e.mediumId)).size;
   const score = monthScore(key, list);
   let scoreHtml;
-  if (score !== null) scoreHtml = `<span class="v score">${score}</span>`;
+  if (score !== null) scoreHtml = `<span class="v score ${scoreTone(score)}">${score}<span class="muted" style="font-size:.8rem">/100</span></span>`;
   else if (key === cur) scoreHtml = `<span class="v">—</span><span class="pill open">scored in ${daysLeftInSheet() + 1}d</span>`;
   else if (key > cur) scoreHtml = `<span class="v">—</span>`;
   else scoreHtml = `<span class="v">—</span><span class="pill">no entries</span>`;
@@ -286,7 +294,7 @@ function detailsHtml(e) {
     + (e.link && isSafeUrl(e.link) ? `<a href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">${esc(e.link)}</a>` : "");
 }
 
-return { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl, monthScore,
+return { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl, monthScore, scoreTone,
   activeOf, entriesOf, sheetMediums, statsView, mediumCard };
 })();
 </script>
@@ -311,7 +319,7 @@ const EXPORT_FORMAT = { app: "growth-ledger", version: 1 };
    another page. The publish button saves which sheet to show in publish/request and opens
    the manual task, where Run now publishes it. The monthly task on the 20th ignores it. */
 const PUBLISH_TASK_URL = "https://claude.ai/code/routines/trig_01PhSURsnswr7hZLiNM5syN6";
-const { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl, monthScore } = SheetRender;
+const { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl, monthScore, scoreTone } = SheetRender;
 
 /* ---------- State ---------- */
 const S = {
@@ -469,7 +477,7 @@ function historyView() {
   return `<nav class="history" aria-label="Recent months">${keys.map((k) => {
     const score = monthScore(k, entriesIn(k));
     const s = score !== null ? `${score}` : k === cur ? "open" : "—";
-    return `<button class="hist" data-month="${k}" aria-current="${k === S.month}" title="${esc(sheetRange(k))}"><span class="m">${esc(monthLabel(k, true))}</span><span class="s${score !== null ? " done" : ""}">${esc(s)}</span></button>`;
+    return `<button class="hist" data-month="${k}" aria-current="${k === S.month}" title="${esc(sheetRange(k))}"><span class="m">${esc(monthLabel(k, true))}</span><span class="s${score !== null ? ` done ${scoreTone(score)}` : ""}">${esc(s)}</span></button>`;
   }).join("")}</nav>`;
 }
 
@@ -709,7 +717,7 @@ function buildMarkdown() {
   for (const k of keys) {
     const list = entriesIn(k);
     const score = monthScore(k, list);
-    out.push(`## ${monthLabel(k)} (${sheetRange(k)})`, ``, `- Score: ${score !== null ? `${score}` : k === thisMonth() ? "open (scored at month end)" : "not scored"}`, `- Entries: ${list.length}`, ``);
+    out.push(`## ${monthLabel(k)} (${sheetRange(k)})`, ``, `- Score: ${score !== null ? `${score}/100` : k === thisMonth() ? "open (scored at month end)" : "not scored"}`, `- Entries: ${list.length}`, ``);
     const ids = [...activeMediums().map((m) => m.id), ...new Set(list.map((e) => e.mediumId))].filter((v, i, a) => a.indexOf(v) === i);
     for (const id of ids) {
       const items = list.filter((e) => e.mediumId === id).sort((a, b) => a.date.localeCompare(b.date));
