@@ -226,6 +226,9 @@ function isSafeUrl(u) { try { const x = new URL(u); return x.protocol === "https
 const hasDetails = (e) => !!(e.notes || (e.link && isSafeUrl(e.link)));
 const activeOf = (mediums) => mediums.filter((m) => !m.archived).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 const entriesOf = (entries, key) => entries.filter((e) => sheetOf(e.date) === key);
+// Each user has their own sheets: an entry belongs to the username in its `owner` field.
+// Entries saved before there were several accounts have no owner and belong to the admin.
+const ownedBy = (entries, username, admin) => entries.filter((e) => e.owner ? e.owner === username : admin);
 
 // Active mediums, plus archived ones that still have entries in this month.
 function sheetMediums(mediums, list) {
@@ -295,7 +298,7 @@ function detailsHtml(e) {
 }
 
 return { DEPTHS, esc, todayKey, sheetOf, thisMonth, shiftMonth, monthLabel, sheetEnd, sheetRange, isSafeUrl, monthScore, scoreTone,
-  activeOf, entriesOf, sheetMediums, statsView, mediumCard };
+  activeOf, entriesOf, ownedBy, sheetMediums, statsView, mediumCard };
 })();
 </script>
 
@@ -328,7 +331,8 @@ const S = {
   user: null,
   db: null, dbStatus: "connecting", // connecting | ready | slow | absent | error
   downloads: undefined,
-  mediums: [], entries: [],
+  mediums: [], entries: [], // entries: the signed-in user's only
+  allEntries: [], // every account's entries, for the JSON backup
   got: { mediums: false, entries: false },
   view: "sheet", month: thisMonth(),
   unlocked: null, // a past sheet opened for entries with the red button, until the month changes
@@ -392,8 +396,10 @@ async function restoreSession() {
 }
 function signOut() {
   if (!HOSTED) { fetch("/api/logout", { method: "POST" }).finally(() => location.reload()); return; }
-  store("gl.user", null); S.user = null; render();
+  store("gl.user", null); S.user = null; S.unlocked = null; showMine(); render();
 }
+// Keeps S.entries to the signed-in user's entries; call it whenever the user or the data changes.
+function showMine() { S.entries = S.user ? SheetRender.ownedBy(S.allEntries, S.user.username, isAdmin()) : []; }
 
 /* ---------- Data wiring ---------- */
 let subscribed = false;
@@ -413,7 +419,7 @@ function subscribe() {
     done("mediums")(snap); render();
   }, fail);
   S.db.collection("entries").onSnapshot((snap) => {
-    S.entries = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    S.allEntries = snap.docs.map((d) => ({ id: d.id, ...d.data() })); showMine();
     done("entries")(snap); render();
   }, fail);
 }
@@ -465,7 +471,7 @@ function sheetView() {
         <button id="next-month" aria-label="Next month" ${isCurrent ? "disabled" : ""}>→</button>
         ${isCurrent ? "" : open ? `<span class="unlocked-note">Open for entries until you switch months</span>`
           : `<button class="unlock" id="unlock-month">Enable entries</button>`}
-        ${HOSTED ? `<a class="btn" id="publish-sheet" href="${PUBLISH_TASK_URL}" target="_blank" rel="noopener noreferrer">Publish to view-only page</a>` : ""}
+        ${HOSTED && isAdmin() ? `<a class="btn" id="publish-sheet" href="${PUBLISH_TASK_URL}" target="_blank" rel="noopener noreferrer">Publish to view-only page</a>` : ""}
       </div>
       ${statsView(key, list)}
     </section>
@@ -511,7 +517,7 @@ function adminView() {
       </table></div>
     </section>
     <section class="panel">
-      <div><h2>Export and import</h2><p class="muted" style="margin:4px 0 0">The JSON file holds everything (mediums and entries) and can be imported into another copy of Altar of the old gods. The Markdown file is for reading.</p></div>
+      <div><h2>Export and import</h2><p class="muted" style="margin:4px 0 0">The JSON file holds everything (mediums and every account's entries) and can be imported into another copy of Altar of the old gods. The Markdown file has your own sheets, for reading.</p></div>
       <div class="export-row">
         <button id="export-md">Export Markdown</button>
         <button id="export-json">Export JSON</button>
@@ -541,7 +547,7 @@ function bindLogin() {
     ev.preventDefault();
     const u = await signIn($("#login-user").value, $("#login-pass").value);
     if (!u) { $("#login-err").textContent = "Wrong username or password."; return; }
-    S.user = u; store("gl.user", u.username); subscribe(); render();
+    S.user = u; store("gl.user", u.username); showMine(); subscribe(); render();
   });
   $("#login-user").focus();
 }
@@ -668,7 +674,7 @@ function openEntryModal(entry) {
       $("#f-save").disabled = true;
       try {
         if (editing) await S.db.collection("entries").doc(e.id).update(body);
-        else await S.db.collection("entries").doc().set({ ...body, createdAt: body.updatedAt });
+        else await S.db.collection("entries").doc().set({ ...body, owner: S.user.username, createdAt: body.updatedAt });
         closeModal(); toast(editing ? "Saved" : "Entry added");
         if (sheetOf(date) !== S.month) goMonth(sheetOf(date));
       } catch (err) { $("#f-err").textContent = dbErrorText(err); $("#f-save").disabled = false; }
@@ -708,7 +714,7 @@ function buildJson() {
   return {
     ...EXPORT_FORMAT, exportedAt: new Date().toISOString(),
     mediums: S.mediums.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-    entries: S.entries.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")),
+    entries: S.allEntries.slice().sort((a, b) => (a.date || "").localeCompare(b.date || "")),
   };
 }
 

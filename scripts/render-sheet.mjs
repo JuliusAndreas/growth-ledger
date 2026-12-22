@@ -53,7 +53,8 @@ const requested = req && /^\d{4}-\d{2}$/.test(req.sheet) ? req.sheet : null;
 const sheet = sheetArg || requested || (Number(today.slice(8)) >= PUBLISH_DAY ? today.slice(0, 7) : R.shiftMonth(today.slice(0, 7), -1));
 const why = sheetArg ? "given on the command line" : requested ? `requested from the app at ${req.requestedAt}` : "monthly rule";
 
-const list = R.entriesOf(data.entries, sheet);
+// The page is the admin's: other accounts' entries never appear on it.
+const list = R.entriesOf(R.ownedBy(data.entries, "admin", true), sheet);
 const cards = R.sheetMediums(data.mediums, list)
   .map((m) => R.mediumCard(m, list.filter((e) => e.mediumId === m.id), { readOnly: true })).join("");
 const updated = new Date().toLocaleDateString("en-US", { dateStyle: "medium" });

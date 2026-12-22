@@ -144,7 +144,11 @@ Older exports also have a `months` list of stored scores. Import ignores it.
 
 Edit `artifact/index.html`, then republish it to its artifact URL (from Claude Code: publish this file with `url` set to the artifact link). Publishing without the URL creates a new artifact.
 
-`USERS` has two accounts: `admin` (role `admin`) and `guest` (role `user`). A `user` can log, edit and delete entries and unlock past sheets, but has no Admin tab, so it can't manage mediums, import, export or reset. Both see the same data. The self-hosted backend still has only the `ADMIN_*` account.
+`USERS` has two accounts: `admin` (role `admin`) and `guest` (role `user`). A `user` can log, edit and delete entries and unlock past sheets, but has no Admin tab, so it can't manage mediums, import or export.
+
+Each account has its own sheets. New entries get an `owner` (the username), and the page shows only the signed-in user's entries, so their sheets, scores, month strip and Markdown export are theirs alone. Entries without an `owner` (saved before there were two accounts) belong to the admin. The mediums are shared: the admin manages one list for everyone. The admin's JSON export is a full backup with every account's entries, and the Last Month's Sheet page shows only the admin's sheets (only the admin has the publish button).
+
+This is a filter in the page, not a lock: on claude.ai every account's entries sit in the same artifact database, which anyone with edit access to the artifact can read. The self-hosted backend has only the `ADMIN_*` account and doesn't store `owner`.
 
 To change a password, generate a new salt and hash and replace them in `USERS` (use that account's username):
 
@@ -159,7 +163,7 @@ Never commit a plain-text password.
 
 https://claude.ai/artifact/LqYWcP8K7H8h2t54xSMhrt shows the last sheet read-only: the same cards and stats as the app, with no edit controls and no scripts. Notes are collapsible.
 
-- **Which sheet:** on the 20th of each month, the last day of a sheet, it switches to that sheet. From Nov 20 to Dec 19 it shows November (Oct 21 – Nov 20). Entries logged on the 20th after the run aren't included. The day is `PUBLISH_DAY` in `scripts/render-sheet.mjs`.
+- **Which sheet:** on the 20th of each month, the last day of a sheet, it switches to that sheet. From Nov 20 to Dec 19 it shows November (Oct 21 – Nov 20). Entries logged on the 20th after the run aren't included. Only the admin's entries appear on it. The day is `PUBLISH_DAY` in `scripts/render-sheet.mjs`.
 - **How it's updated:** two Claude Code cloud tasks read the artifact's database with the ArtifactData tool, run `node scripts/render-sheet.mjs gl-dump > last-sheet.html` and publish the result to the page's URL:
   - **Monthly** ([trig_01WdK3xJCTqbDNGEXhDN1SCX](https://claude.ai/code/routines/trig_01WdK3xJCTqbDNGEXhDN1SCX)), on the 20th at 06:00 UTC (09:30 in Tehran). It reads only `mediums`, `entries` and `months`, so it always applies the monthly rule, whatever was published by hand before.
   - **Manual** ([trig_01PhSURsnswr7hZLiNM5syN6](https://claude.ai/code/routines/trig_01PhSURsnswr7hZLiNM5syN6)), no schedule, started with Run now. It also reads `publish` and renders the sheet you chose.
