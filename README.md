@@ -144,7 +144,9 @@ Older exports also have a `months` list of stored scores. Import ignores it.
 
 Edit `artifact/index.html`, then republish it to its artifact URL (from Claude Code: publish this file with `url` set to the artifact link). Publishing without the URL creates a new artifact.
 
-To change the artifact's password, generate a new salt and hash and replace them in `USERS`:
+`USERS` has two accounts: `admin` (role `admin`) and `guest` (role `user`). A `user` can log, edit and delete entries and unlock past sheets, but has no Admin tab, so it can't manage mediums, import, export or reset. Both see the same data. The self-hosted backend still has only the `ADMIN_*` account.
+
+To change a password, generate a new salt and hash and replace them in `USERS` (use that account's username):
 
 ```bash
 SALT=$(openssl rand -hex 8)
